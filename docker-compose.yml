@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: copilot
+      POSTGRES_DB: copilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot -d copilot"]
+      interval: 5s
+      retries: 10
+
+  payment:
+    build: ./apps/payment
+    image: incident-copilot-payment:dev
+    environment:
+      APP_VERSION: compose-dev
+    ports:
+      - "8001:8001"
+    mem_limit: 160m
+    restart: on-failure
+
+volumes:
+  pgdata:
