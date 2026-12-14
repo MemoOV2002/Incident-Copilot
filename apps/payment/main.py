@@ -5,7 +5,7 @@ import random
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-APP_VERSION = os.getenv("APP_VERSION", "env")
+APP_VERSION = os.getenv("APP_VERSION", "dev")
 DECLINE_RATE = 0.05
 
 app = FastAPI(title="payment")
@@ -30,3 +30,5 @@ def charge(req: Charge):
 @app.post("/crash")
 def crash():
     os._exit(1)
+
+    
