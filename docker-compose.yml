@@ -29,12 +29,14 @@ services:
     environment:
       APP_VERSION: compose-dev
       PAYMENT_URL: http://payment:8001
+      CART_URL: http://cart:8003 
     ports:
       - "8002:8002"
     mem_limit: 160m
     restart: on-failure
     depends_on:
       - payment
+      - cart
   cart:
     build: ./apps/cart
     image: incident-copilot-cart:dev
