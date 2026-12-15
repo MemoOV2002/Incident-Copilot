@@ -35,6 +35,15 @@ services:
     restart: on-failure
     depends_on:
       - payment
+  cart:
+    build: ./apps/cart
+    image: incident-copilot-cart:dev
+    environment:
+      APP_VERSION: compose-dev
+    ports:
+      - "8003:8003"
+    mem_limit: 160m
+    restart: on-failure
   
 
 volumes:
