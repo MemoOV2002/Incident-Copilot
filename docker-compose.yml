@@ -46,6 +46,20 @@ services:
       - "8003:8003"
     mem_limit: 160m
     restart: on-failure
+  frontend:
+    build: ./apps/frontend
+    image: incident-copilot-frontend:dev
+    environment:
+      APP_VERSION: compose-dev
+      CART_URL: http://cart:8003
+      CHECKOUT_URL: http://checkout:8002
+    ports:
+      - "8000:8000"
+    mem_limit: 160m
+    restart: on-failure
+    depends_on:
+      - cart
+      - checkout
   
 
 volumes:
