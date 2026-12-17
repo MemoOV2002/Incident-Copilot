@@ -24,4 +24,4 @@
     USER node
     
     EXPOSE 8000
-    CMD ["node", "dist/server.js"]
+    CMD ["node", "--import", "@opentelemetry/auto-instrumentations-node/register", "dist/server.js"]

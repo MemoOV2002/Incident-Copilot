@@ -19,6 +19,12 @@ services:
     image: incident-copilot-payment:dev
     environment:
       APP_VERSION: compose-dev
+      OTEL_SERVICE_NAME: payment
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PYTHON_ASGI_EXCLUDE_SPANS: receive,send
     ports:
       - "8001:8001"
     mem_limit: 160m
@@ -28,6 +34,12 @@ services:
     image: incident-copilot-checkout:dev
     environment:
       APP_VERSION: compose-dev
+      OTEL_SERVICE_NAME: checkout
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PYTHON_ASGI_EXCLUDE_SPANS: receive,send
       PAYMENT_URL: http://payment:8001
       CART_URL: http://cart:8003 
     ports:
@@ -42,6 +54,12 @@ services:
     image: incident-copilot-cart:dev
     environment:
       APP_VERSION: compose-dev
+      OTEL_SERVICE_NAME: cart
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PYTHON_ASGI_EXCLUDE_SPANS: receive,send
     ports:
       - "8003:8003"
     mem_limit: 160m
@@ -51,6 +69,13 @@ services:
     image: incident-copilot-frontend:dev
     environment:
       APP_VERSION: compose-dev
+      OTEL_SERVICE_NAME: frontend
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,undici
+      OTEL_NODE_RESOURCE_DETECTORS: env,host,os,process
       CART_URL: http://cart:8003
       CHECKOUT_URL: http://checkout:8002
     ports:
@@ -60,6 +85,11 @@ services:
     depends_on:
       - cart
       - checkout
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "16686:16686"
+    mem_limit: 256m
   
 
 volumes:
