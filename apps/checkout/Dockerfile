@@ -17,6 +17,6 @@ RUN useradd --uid 10001 app
 USER app
 
 EXPOSE 8002
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8002"]
+CMD ["opentelemetry-instrument", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8002"]
 
 
