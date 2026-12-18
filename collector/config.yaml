@@ -1,0 +1,29 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 100
+
+exporters:
+  otlp_http/jaeger:
+    endpoint: http://jaeger:4318
+    sending_queue:
+      batch:
+        flush_timeout: 2s
+  otlp_http/ingest:
+    endpoint: http://ingest:4318
+    sending_queue:
+      batch:
+        flush_timeout: 2s
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_http/jaeger, otlp_http/ingest]

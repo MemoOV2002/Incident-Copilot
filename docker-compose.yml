@@ -20,7 +20,7 @@ services:
     environment:
       APP_VERSION: compose-dev
       OTEL_SERVICE_NAME: payment
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://ingest:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
@@ -35,7 +35,7 @@ services:
     environment:
       APP_VERSION: compose-dev
       OTEL_SERVICE_NAME: checkout
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://ingest:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
@@ -55,7 +55,7 @@ services:
     environment:
       APP_VERSION: compose-dev
       OTEL_SERVICE_NAME: cart
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://ingest:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
@@ -70,7 +70,7 @@ services:
     environment:
       APP_VERSION: compose-dev
       OTEL_SERVICE_NAME: frontend
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://ingest:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
@@ -100,7 +100,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-  
+  otel-collector:
+    image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector:0.167.0
+    volumes:
+      - ./collector/config.yaml:/etc/otelcol/config.yaml:ro
+    mem_limit: 128m
+    restart: on-failure
+    depends_on:
+      - jaeger
+      - ingest
 
 volumes:
   pgdata:
