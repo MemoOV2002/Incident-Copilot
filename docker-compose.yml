@@ -20,7 +20,7 @@ services:
     environment:
       APP_VERSION: compose-dev
       OTEL_SERVICE_NAME: payment
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://ingest:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
@@ -35,7 +35,7 @@ services:
     environment:
       APP_VERSION: compose-dev
       OTEL_SERVICE_NAME: checkout
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://ingest:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
@@ -55,7 +55,7 @@ services:
     environment:
       APP_VERSION: compose-dev
       OTEL_SERVICE_NAME: cart
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://ingest:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
@@ -70,7 +70,7 @@ services:
     environment:
       APP_VERSION: compose-dev
       OTEL_SERVICE_NAME: frontend
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://ingest:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
@@ -90,6 +90,16 @@ services:
     ports:
       - "16686:16686"
     mem_limit: 256m
+  ingest:
+    build: ./ingest
+    image: incident-copilot-ingest:dev
+    environment:
+      DATABASE_URL: postgresql://copilot:copilot@postgres:5432/copilot
+    mem_limit: 160m
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
   
 
 volumes:
