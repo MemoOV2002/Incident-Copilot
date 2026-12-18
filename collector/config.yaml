@@ -27,3 +27,7 @@ service:
       receivers: [otlp]
       processors: [memory_limiter]
       exporters: [otlp_http/jaeger, otlp_http/ingest]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_http/ingest]

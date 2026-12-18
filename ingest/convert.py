@@ -82,3 +82,29 @@ def span_rows(request):
                     "resource": resource,
                 })
     return rows
+def log_rows(request):
+    """Same idea as span_rows, for an OTLP logs request: one dict per log
+    record, with keys that match the columns of telemetry.logs."""
+    rows = []
+    for resource_logs in request.resource_logs:
+        resource = attrs_to_dict(resource_logs.resource.attributes)
+        for scope_logs in resource_logs.scope_logs:
+            for record in scope_logs.log_records:
+                body = value_of(record.body)
+                # Some loggers only set observed_time (when the SDK saw the
+                # log), not time (when it happened). Use whichever is there.
+                nanos = record.time_unix_nano or record.observed_time_unix_nano
+                rows.append({
+                    "time": to_time(nanos),
+                    "service_name": resource.get("service.name", "unknown"),
+                    "service_version": resource.get("service.version"),
+                    "severity_number": record.severity_number or None,
+                    "severity_text": record.severity_text or None,
+                    "body": body if isinstance(body, str) else str(body),
+                    "trace_id": record.trace_id.hex() or None,
+                    "span_id": record.span_id.hex() or None,
+                    "logger": scope_logs.scope.name or None,
+                    "attributes": attrs_to_dict(record.attributes),
+                    "resource": resource,
+                })
+    return rows

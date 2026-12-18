@@ -1,12 +1,16 @@
 import os
 import uuid
 import random
+import logging
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 APP_VERSION = os.getenv("APP_VERSION", "dev")
 DECLINE_RATE = 0.05
+
+log = logging.getLogger("payment")
+log.setLevel(logging.INFO)
 
 app = FastAPI(title="payment")
 
@@ -22,13 +26,11 @@ def health():
 
 @app.post("/charge")
 def charge(req: Charge):
+    details = {"order_id": req.order_id, "amount_cents": req.amount_cents}
     if random.random() < DECLINE_RATE:
+        log.warning("card declined for order %s", req.order_id, extra=details)
         raise HTTPException(status_code=402, detail="card_declined")
     charge_id = f"ch_{uuid.uuid4().hex[:12]}"
+    log.info("charged order %s as %s", req.order_id, charge_id, extra=details)
     return {"charge_id": charge_id, "order_id": req.order_id, "amount_cents": req.amount_cents}
-
-@app.post("/crash")
-def crash():
-    os._exit(1)
-
     
