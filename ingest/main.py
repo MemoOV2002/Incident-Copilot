@@ -13,10 +13,14 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
     ExportTraceServiceResponse,
 )
+from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import (
+    ExportLogsServiceRequest,
+    ExportLogsServiceResponse,
+)
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
-from convert import span_rows
+from convert import log_rows, span_rows
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://copilot:copilot@localhost:5432/copilot")
 
@@ -34,6 +38,18 @@ INSERT_SQL = (
     f"INSERT INTO telemetry.spans ({', '.join(COLUMNS)}) "
     f"VALUES ({', '.join(['%s'] * len(COLUMNS))}) "
     "ON CONFLICT DO NOTHING"
+)
+
+LOG_COLUMNS = [
+    "time", "service_name", "service_version", "severity_number", "severity_text",
+    "body", "trace_id", "span_id", "logger", "attributes", "resource",
+]
+
+# No ON CONFLICT here: logs have no natural key (the id is made by Postgres),
+# so there's nothing to detect a duplicate with.
+LOG_INSERT_SQL = (
+    f"INSERT INTO telemetry.logs ({', '.join(LOG_COLUMNS)}) "
+    f"VALUES ({', '.join(['%s'] * len(LOG_COLUMNS))})"
 )
 
 pool = AsyncConnectionPool(DATABASE_URL, min_size=1, max_size=4, open=False)
@@ -74,5 +90,28 @@ async def receive_traces(request: Request):
     print(f"stored {len(rows)} spans", flush=True)
     return Response(
         ExportTraceServiceResponse().SerializeToString(),
+        media_type="application/x-protobuf",
+    )
+
+@app.post("/v1/logs")
+async def receive_logs(request: Request):
+    body = await request.body()
+    if request.headers.get("content-encoding") == "gzip":
+        body = gzip.decompress(body)
+    otlp_request = ExportLogsServiceRequest.FromString(body)
+    rows = log_rows(otlp_request)
+
+    values = [
+        [Jsonb(row[col]) if col in JSON_COLUMNS else row[col] for col in LOG_COLUMNS]
+        for row in rows
+    ]
+    if values:
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.executemany(LOG_INSERT_SQL, values)
+
+    print(f"stored {len(rows)} logs", flush=True)
+    return Response(
+        ExportLogsServiceResponse().SerializeToString(),
         media_type="application/x-protobuf",
     )
