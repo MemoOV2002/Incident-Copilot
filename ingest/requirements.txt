@@ -1,0 +1,4 @@
+fastapi==0.168.0
+uvicorn==0.56.0
+opentelemetry-proto==1.46.1
+psycopg[binary,pool]==3.3.10
