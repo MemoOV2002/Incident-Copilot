@@ -46,10 +46,12 @@ app.get<{ Params: { userId: string } }>("/api/cart/:userId", async (req, reply) 
     resp = await fetch(`${CART_URL}/cart/${req.params.userId}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
+  } catch (err) {
+    req.log.error({ err, user_id: req.params.userId }, "cart unreachable");
     return reply.code(503).send({ detail: "cart_unreachable" });
   }
   if (!resp.ok) {
+    req.log.warn({ status: resp.status }, "cart returned an error");
     return reply.code(502).send({ detail: "cart_error" });
   }
   return resp.json();
@@ -92,10 +94,12 @@ app.post<{ Params: { userId: string }; Body: AddItemBody }>(
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-    } catch {
+    } catch (err) {
+      req.log.error({ err, user_id: req.params.userId }, "cart unreachable");
       return reply.code(503).send({ detail: "cart_unreachable" });
     }
     if (!resp.ok) {
+      req.log.warn({ status: resp.status }, "cart returned an error");
       return reply.code(502).send({ detail: "cart_error" });
     }
     return resp.json();
@@ -111,7 +115,8 @@ app.post<{ Params: { userId: string } }>("/api/checkout/:userId", async (req, re
       body: JSON.stringify({ user_id: req.params.userId }),
       signal: AbortSignal.timeout(CHECKOUT_TIMEOUT_MS),
     });
-  } catch {
+  } catch (err) {
+    req.log.error({ err, user_id: req.params.userId }, "checkout unreachable");
     return reply.code(503).send({ detail: "checkout_unreachable" });
   }
 
