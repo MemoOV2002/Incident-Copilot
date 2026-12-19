@@ -73,8 +73,8 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_METRICS_EXPORTER: none
-      OTEL_LOGS_EXPORTER: none
-      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,undici
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_NODE_ENABLED_INSTRUMENTATIONS: http,undici,pino
       OTEL_NODE_RESOURCE_DETECTORS: env,host,os,process
       CART_URL: http://cart:8003
       CHECKOUT_URL: http://checkout:8002
