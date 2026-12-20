@@ -1,0 +1,38 @@
+name: Tests
+
+# When to run: on every pull request, and on every push to main
+# (so main's own history also shows a green or red check).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The job only reads the code, so give its token read access and nothing more.
+permissions:
+  contents: read
+
+jobs:
+  ingest:
+    name: ingest unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ingest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Install Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            ingest/requirements.txt
+            ingest/requirements-dev.txt
+
+      - name: Install packages
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest -v
