@@ -66,7 +66,7 @@ def span_rows(request):
                     "trace_id": span.trace_id.hex(),
                     "span_id": span.span_id.hex(),
                     "parent_span_id": span.parent_span_id.hex() or None,
-                    "service_name": resource.get("service.name", "unkown"),
+                    "service_name": resource.get("service.name", "unknown"),
                     "service_version": resource.get("service.version"),
                     "name": span.name,
                     "kind": KIND_NAMES.get(span.kind, "UNSPECIFIED"),
@@ -96,7 +96,7 @@ def log_rows(request):
                 nanos = record.time_unix_nano or record.observed_time_unix_nano
                 rows.append({
                     "time": to_time(nanos),
-                    "service_name": resource.get("service.name", "unkown"),
+                    "service_name": resource.get("service.name", "unknown"),
                     "service_version": resource.get("service.version"),
                     "severity_number": record.severity_number or None,
                     "severity_text": record.severity_text or None,
