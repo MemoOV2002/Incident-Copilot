@@ -1,6 +1,5 @@
 import os
 from collections import defaultdict
-import sys
 
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
