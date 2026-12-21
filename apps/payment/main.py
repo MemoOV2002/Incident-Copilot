@@ -1,7 +1,7 @@
-import os
-import uuid
-import random
 import logging
+import os
+import random
+import uuid
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -13,6 +13,7 @@ log = logging.getLogger("payment")
 log.setLevel(logging.INFO)
 
 app = FastAPI(title="payment")
+
 
 class Charge(BaseModel):
     order_id: str
@@ -33,4 +34,3 @@ def charge(req: Charge):
     charge_id = f"ch_{uuid.uuid4().hex[:12]}"
     log.info("charged order %s as %s", req.order_id, charge_id, extra=details)
     return {"charge_id": charge_id, "order_id": req.order_id, "amount_cents": req.amount_cents}
-    

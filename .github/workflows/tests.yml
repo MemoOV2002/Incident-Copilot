@@ -36,3 +36,24 @@ jobs:
 
       - name: Run tests
         run: pytest -v
+
+  lint:
+    name: python lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Install Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: pip install ruff==0.16.9
+
+      - name: Check for bugs and messy imports
+        run: ruff check --output-format=github .
+
+      - name: Check formatting
+        run: ruff format --check .

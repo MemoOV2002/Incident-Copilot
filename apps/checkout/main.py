@@ -26,8 +26,8 @@ def checkout(req: CheckoutRequest):
     # 1. Ask cart how much this user owes.
     try:
         cart_resp = httpx.get(f"{CART_URL}/cart/{req.user_id}", timeout=3.0)
-    except httpx.RequestError:
-        raise HTTPException(status_code=503, detail="cart_unreachable")
+    except httpx.RequestError as err:
+        raise HTTPException(status_code=503, detail="cart_unreachable") from err
     if cart_resp.status_code != 200:
         raise HTTPException(status_code=502, detail="cart_error")
 
@@ -43,8 +43,8 @@ def checkout(req: CheckoutRequest):
             json={"order_id": order_id, "amount_cents": amount_cents},
             timeout=3.0,
         )
-    except httpx.RequestError:
-        raise HTTPException(status_code=503, detail="payment_unreachable")
+    except httpx.RequestError as err:
+        raise HTTPException(status_code=503, detail="payment_unreachable") from err
 
     if resp.status_code == 402:
         raise HTTPException(status_code=402, detail="card_declined")
