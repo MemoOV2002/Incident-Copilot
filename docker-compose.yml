@@ -120,6 +120,16 @@ services:
         condition: service_healthy
     restart: "no"
     mem_limit: 128m
+  loadgen:
+    build: ./apps/loadgen
+    image: incident-copilot-loadgen:dev
+    environment:
+      TARGET_URL: http://frontend:8000
+      RATE: ${LOADGEN_RATE:-1}
+    mem_limit: 64m
+    restart: on-failure
+    depends_on:
+      - frontend
 
 volumes:
   pgdata:
