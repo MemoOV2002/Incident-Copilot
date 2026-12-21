@@ -14,7 +14,7 @@ SPAN_ID = bytes.fromhex("b7ad6b7169203331")
 PARENT_ID = bytes.fromhex("00f067aa0ba902b7")
 
 START = 1_700_000_000_000_000_000  # nanoseconds since 1970
-END = START + 250_000_000           # 250 ms later
+END = START + 250_000_000  # 250 ms later
 
 
 def add_attr(attributes, key, value):

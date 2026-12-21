@@ -62,26 +62,30 @@ def span_rows(request):
             for span in scope_spans.spans:
                 attrs = attrs_to_dict(span.attributes)
                 http_status = first(attrs, "http.response.status_code", "http.status_code")
-                rows.append({
-                    "trace_id": span.trace_id.hex(),
-                    "span_id": span.span_id.hex(),
-                    "parent_span_id": span.parent_span_id.hex() or None,
-                    "service_name": resource.get("service.name", "unknown"),
-                    "service_version": resource.get("service.version"),
-                    "name": span.name,
-                    "kind": KIND_NAMES.get(span.kind, "UNSPECIFIED"),
-                    "start_time": to_time(span.start_time_unix_nano),
-                    "end_time": to_time(span.end_time_unix_nano),
-                    "duration_ms": (span.end_time_unix_nano - span.start_time_unix_nano) / 1e6,
-                    "status_code": STATUS_NAMES.get(span.status.code, "UNSET"),
-                    "status_message": span.status.message or None,
-                    "http_method": first(attrs, "http.request.method", "http.method"),
-                    "http_route": attrs.get("http.route"),
-                    "http_status_code": int(http_status) if http_status is not None else None,
-                    "attributes": attrs,
-                    "resource": resource,
-                })
+                rows.append(
+                    {
+                        "trace_id": span.trace_id.hex(),
+                        "span_id": span.span_id.hex(),
+                        "parent_span_id": span.parent_span_id.hex() or None,
+                        "service_name": resource.get("service.name", "unknown"),
+                        "service_version": resource.get("service.version"),
+                        "name": span.name,
+                        "kind": KIND_NAMES.get(span.kind, "UNSPECIFIED"),
+                        "start_time": to_time(span.start_time_unix_nano),
+                        "end_time": to_time(span.end_time_unix_nano),
+                        "duration_ms": (span.end_time_unix_nano - span.start_time_unix_nano) / 1e6,
+                        "status_code": STATUS_NAMES.get(span.status.code, "UNSET"),
+                        "status_message": span.status.message or None,
+                        "http_method": first(attrs, "http.request.method", "http.method"),
+                        "http_route": attrs.get("http.route"),
+                        "http_status_code": int(http_status) if http_status is not None else None,
+                        "attributes": attrs,
+                        "resource": resource,
+                    }
+                )
     return rows
+
+
 def log_rows(request):
     """Same idea as span_rows, for an OTLP logs request: one dict per log
     record, with keys that match the columns of telemetry.logs."""
@@ -94,17 +98,19 @@ def log_rows(request):
                 # Some loggers only set observed_time (when the SDK saw the
                 # log), not time (when it happened). Use whichever is there.
                 nanos = record.time_unix_nano or record.observed_time_unix_nano
-                rows.append({
-                    "time": to_time(nanos),
-                    "service_name": resource.get("service.name", "unknown"),
-                    "service_version": resource.get("service.version"),
-                    "severity_number": record.severity_number or None,
-                    "severity_text": record.severity_text or None,
-                    "body": body if isinstance(body, str) else str(body),
-                    "trace_id": record.trace_id.hex() or None,
-                    "span_id": record.span_id.hex() or None,
-                    "logger": scope_logs.scope.name or None,
-                    "attributes": attrs_to_dict(record.attributes),
-                    "resource": resource,
-                })
+                rows.append(
+                    {
+                        "time": to_time(nanos),
+                        "service_name": resource.get("service.name", "unknown"),
+                        "service_version": resource.get("service.version"),
+                        "severity_number": record.severity_number or None,
+                        "severity_text": record.severity_text or None,
+                        "body": body if isinstance(body, str) else str(body),
+                        "trace_id": record.trace_id.hex() or None,
+                        "span_id": record.span_id.hex() or None,
+                        "logger": scope_logs.scope.name or None,
+                        "attributes": attrs_to_dict(record.attributes),
+                        "resource": resource,
+                    }
+                )
     return rows

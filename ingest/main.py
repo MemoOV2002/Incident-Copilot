@@ -25,10 +25,23 @@ from convert import log_rows, span_rows
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://copilot:copilot@localhost:5432/copilot")
 
 COLUMNS = [
-    "trace_id", "span_id", "parent_span_id", "service_name", "service_version",
-    "name", "kind", "start_time", "end_time", "duration_ms",
-    "status_code", "status_message", "http_method", "http_route", "http_status_code",
-    "attributes", "resource",
+    "trace_id",
+    "span_id",
+    "parent_span_id",
+    "service_name",
+    "service_version",
+    "name",
+    "kind",
+    "start_time",
+    "end_time",
+    "duration_ms",
+    "status_code",
+    "status_message",
+    "http_method",
+    "http_route",
+    "http_status_code",
+    "attributes",
+    "resource",
 ]
 JSON_COLUMNS = {"attributes", "resource"}
 
@@ -41,8 +54,17 @@ INSERT_SQL = (
 )
 
 LOG_COLUMNS = [
-    "time", "service_name", "service_version", "severity_number", "severity_text",
-    "body", "trace_id", "span_id", "logger", "attributes", "resource",
+    "time",
+    "service_name",
+    "service_version",
+    "severity_number",
+    "severity_text",
+    "body",
+    "trace_id",
+    "span_id",
+    "logger",
+    "attributes",
+    "resource",
 ]
 
 # No ON CONFLICT here: logs have no natural key (the id is made by Postgres),
@@ -58,8 +80,8 @@ pool = AsyncConnectionPool(DATABASE_URL, min_size=1, max_size=4, open=False)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await pool.open(wait=True, timeout=30)  # on startup: connect to Postgres
-    yield                                   # the app runs here
-    await pool.close()                      # on shutdown: close connections
+    yield  # the app runs here
+    await pool.close()  # on shutdown: close connections
 
 
 app = FastAPI(title="ingest", lifespan=lifespan)
@@ -79,8 +101,7 @@ async def receive_traces(request: Request):
     rows = span_rows(otlp_request)
 
     values = [
-        [Jsonb(row[col]) if col in JSON_COLUMNS else row[col] for col in COLUMNS]
-        for row in rows
+        [Jsonb(row[col]) if col in JSON_COLUMNS else row[col] for col in COLUMNS] for row in rows
     ]
     if values:
         async with pool.connection() as conn:
@@ -92,6 +113,7 @@ async def receive_traces(request: Request):
         ExportTraceServiceResponse().SerializeToString(),
         media_type="application/x-protobuf",
     )
+
 
 @app.post("/v1/logs")
 async def receive_logs(request: Request):

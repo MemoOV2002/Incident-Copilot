@@ -40,5 +40,6 @@ def main() -> None:
                 )
         print("migrations up to date")
 
+
 if __name__ == "__main__":
     main()
