@@ -1,7 +1,7 @@
-import os
-import uuid
-import random
 import logging
+import os
+import random
+import uuid
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel

@@ -1,7 +1,7 @@
 """Unit tests for convert.py: build a tiny fake OTLP request by hand,
 run it through span_rows / log_rows, and check the dicts that come out."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceRequest
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
@@ -61,7 +61,7 @@ def test_span_basic_fields():
     assert row["status_code"] == "ERROR"
     assert row["status_message"] == "card declined"
     assert row["duration_ms"] == 250
-    assert row["start_time"] == datetime.fromtimestamp(START / 1e9, tz=timezone.utc)
+    assert row["start_time"] == datetime.fromtimestamp(START / 1e9, tz=UTC)
 
 
 def test_root_span_has_no_parent():
@@ -120,7 +120,7 @@ def test_log_basic_fields():
 
     row = log_rows(request)[0]
 
-    assert row["time"] == datetime.fromtimestamp(START / 1e9, tz=timezone.utc)
+    assert row["time"] == datetime.fromtimestamp(START / 1e9, tz=UTC)
     assert row["service_name"] == "payment"
     assert row["severity_number"] == 13
     assert row["severity_text"] == "WARN"
@@ -140,7 +140,7 @@ def test_log_without_trace_or_time():
 
     row = log_rows(request)[0]
 
-    assert row["time"] == datetime.fromtimestamp(END / 1e9, tz=timezone.utc)
+    assert row["time"] == datetime.fromtimestamp(END / 1e9, tz=UTC)
     assert row["trace_id"] is None
     assert row["span_id"] is None
     assert row["severity_number"] is None

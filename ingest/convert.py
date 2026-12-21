@@ -1,7 +1,7 @@
 """Turn an OTLP trace request (protobuf) into a list of plain dicts,
 one per span, with keys that match the columns of telemetry.spans."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from opentelemetry.proto.trace.v1.trace_pb2 import Span, Status
 
@@ -41,7 +41,7 @@ def attrs_to_dict(key_values):
 
 def to_time(nanos):
     """OTLP times are nanoseconds since 1970; Postgres wants a datetime."""
-    return datetime.fromtimestamp(nanos / 1e9, tz=timezone.utc)
+    return datetime.fromtimestamp(nanos / 1e9, tz=UTC)
 
 
 def first(attrs, *keys):
