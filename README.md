@@ -3,7 +3,77 @@
 > AI on-call assistant for observability data. Ask "Why did checkout latency spike at 2pm?" and an agent queries trace/log and deployment data in Postgres, checks service metrics in Prometheus, retrieves runbooks and postmortems via RAG, uses a fine-tuned transformer to classify log lines, then answers with cited evidence.
 > It ships through a self-built CI/CD pipeline (Buildkite → GHCR → Kubernetes), whose deploy and pod-health events become data the agent can reason over.
 
-> **Status:** planning. Nothing is built yet; this README is the project plan and will be updated as each phase lands.
+> **Status:** Phase 1 of 7 in progress. The mini microservice app runs in Docker Compose with OpenTelemetry traces and logs flowing into Postgres, and every PR runs unit tests in GitHub Actions. The agent, RAG, ML and deployment parts below are still the plan. See [What works today](#what-works-today) and [Progress](#progress).
+
+## What works today
+
+```
+ frontend (TypeScript, :8000) ──► cart (:8003)
+          │
+          └──────────────────► checkout (:8002) ──► cart (:8003)
+                                         └────────► payment (:8001)
+
+ all 4 services ── OTLP ──► OTel Collector
+                               ├─ traces ──► Jaeger (UI :16686)
+                               ├─ traces ──► ingest ──► Postgres telemetry.spans
+                               └─ logs   ──► ingest ──► Postgres telemetry.logs
+
+ migrate (one-shot job) ──► applies db/migrations/*.sql before ingest starts
+```
+
+| Service | Tech | What it does |
+|---|---|---|
+| `frontend` | Node, Fastify, TypeScript | Product catalog and prices; calls cart and checkout |
+| `checkout` | Python, FastAPI, httpx | Gets the cart total, charges payment, clears the cart |
+| `cart` | Python, FastAPI | In-memory carts (lost on restart, on purpose: a future incident scenario) |
+| `payment` | Python, FastAPI | Charges cards; declines about 5% at random and logs it |
+| `otel-collector` | OpenTelemetry Collector | Receives OTLP; sends traces to Jaeger and ingest, logs to ingest |
+| `jaeger` | Jaeger | Trace viewer for humans |
+| `ingest` | Python, FastAPI, psycopg 3 | Converts OTLP protobuf to rows and bulk-inserts them into Postgres |
+| `migrate` | Python, psycopg 3 | Applies pending SQL migrations in order, tracked in `schema_migrations` |
+| `postgres` | Postgres 16 + pgvector | The single datastore |
+
+- **Zero-code instrumentation:** Python services run under `opentelemetry-instrument`; the Node frontend uses `@opentelemetry/auto-instrumentations-node`, and Fastify's built-in pino logger sends logs with trace and span ids. One request produces one trace across all four services.
+- **Logs join traces:** `telemetry.logs` rows carry `trace_id` and `span_id`, so a payment decline log can be joined to its `POST /charge` span.
+- **Every service** has `GET /health` (returns its version); most also have `POST /crash` for failure drills.
+- **CI:** a GitHub Actions workflow runs the ingest unit tests (pytest) on every pull request and on pushes to `main`.
+
+### Run it locally
+
+Needs Docker Desktop (the whole stack fits on an 8GB laptop).
+
+```bash
+docker compose up --build -d
+
+# send a request through the app
+curl localhost:8000/api/products
+
+# see the trace in Jaeger: http://localhost:16686
+
+# see the same data in Postgres
+docker compose exec postgres psql -U copilot -d copilot \
+  -c "select service_name, name, duration_ms from telemetry.spans order by start_time desc limit 10;"
+
+docker compose down
+```
+
+## Progress
+
+**Phase 1 (data and database)**
+
+- [x] Payment, checkout, cart and TypeScript frontend services, each with its own Dockerfile
+- [x] Docker Compose stack with Postgres
+- [x] Zero-code OpenTelemetry tracing across all 4 services, viewed in Jaeger
+- [x] `telemetry.spans` table, ingest service, and Collector fan-out to Jaeger and Postgres
+- [x] Migrations as a one-shot Compose job
+- [x] `telemetry.logs` table with logs from the Python services and the Node frontend
+- [x] Unit tests for ingest, run by GitHub Actions on every PR
+- [ ] Lint (ruff) in GitHub Actions
+- [ ] Load generator and injectable latency/errors (chaos) for incident scenarios
+- [ ] 10 hard SQL questions answered by hand, with `EXPLAIN ANALYZE` notes
+- [ ] Buildkite agent with a test step; images pushed to GHCR
+
+Phases 2 to 7 are in the [Roadmap](#roadmap).
 
 ## Goals
 1. **Agentic work:** build the agent harness (tool loop) from scratch, not with LangChain/LlamaIndex.
@@ -47,8 +117,8 @@
 ### Components
 | Component | Responsibility | Key details |
 |---|---|---|
-| Mini app | Generates realistic telemetry | 3–4 FastAPI services (e.g. frontend, checkout, cart, payment), OTel Python SDK, injectable latency and errors, load generator, `GET /health` (returns version) and `POST /crash` on each service |
-| Ingestion | Telemetry → Postgres | OTel Collector or a custom exporter; spans + logs tables |
+| Mini app | Generates realistic telemetry | 4 services: TypeScript frontend (Fastify) plus Python FastAPI checkout, cart and payment; zero-code OTel; injectable latency and errors and a load generator (planned); `GET /health` (returns version) and `POST /crash` |
+| Ingestion | Telemetry → Postgres | OTel Collector fans out to Jaeger and a custom Python ingest service, which writes the spans and logs tables |
 | Postgres + pgvector | Single datastore | Spans, logs, deployments, health checks, doc chunks, embeddings; time-based partitioning; read-only DB role for the agent |
 | Agent harness | Plan → call tools → observe → answer | Custom loop, JSON tool schemas, retries, max-step cap, traces its own steps with OTel |
 | Metrics tool | Answers "when did latency/errors spike?" | Read-only PromQL queries against the Prometheus HTTP API (error rate, p95 latency, CPU/memory); time range and step capped |
@@ -62,18 +132,18 @@
 | Kubernetes (kind) | Runs the services | Single-node local cluster; Deployments with liveness/readiness probes; rolling updates |
 | Deploy monitor | Deploy + health events → Postgres | Python, official `kubernetes` client; watches pod status and restart counts, polls `/health`, records each deploy |
 | Prometheus + Grafana | Metrics + dashboards | Slim setup in kind: plain Prometheus (no full kube-prometheus-stack), scrapes each service's `/metrics` (`prometheus-client`), 15s interval, 24h retention, memory limits; Grafana with one provisioned dashboard |
-| GitHub Actions | Fast PR checks | `.github/workflows/ci.yml`: lint (ruff) + unit tests on every PR, hosted runners |
+| GitHub Actions | Fast PR checks | `.github/workflows/tests.yml`: unit tests (pytest) on every PR, lint (ruff) next; hosted runners |
 | Terraform (later) | Infrastructure as code | Manages the kind cluster setup and the Fly/Render demo, so infra changes are reviewable and can be rolled back |
 
 ## Tech stack
-- **Language:** Python (backend, agent, ML, monitor); TypeScript only for the UI if needed
+- **Language:** Python (services, ingest, agent, ML, monitor); TypeScript for the frontend service and UI
 - **DB:** Postgres 16 + pgvector (only database; no MySQL)
-- **Observability:** OpenTelemetry Python SDK + Collector (traces, logs); Prometheus + Grafana (metrics, dashboards)
+- **Observability:** OpenTelemetry (zero-code, Python and Node) + Collector (traces, logs); Jaeger for viewing traces; Prometheus + Grafana (metrics, dashboards)
 - **ML:** PyTorch (MPS backend), Hugging Face `transformers` / `datasets`
 - **Embeddings:** small local sentence-transformer (e.g. `all-MiniLM-L6-v2`)
 - **Agent LLM:** cheap API model, or a 1–3B local model through Ollama for zero cost
 - **Containers:** Docker; Docker Compose for quick local dev
-- **CI/CD:** Buildkite (self-hosted agent)
+- **CI/CD:** GitHub Actions for PR checks; Buildkite (self-hosted agent) for builds and deploys
 - **Registry:** GitHub Container Registry (GHCR)
 - **Orchestration:** Kubernetes via `kind` locally, managed with `kubectl`
 - **Public hosting:** Fly.io or Render free tier
@@ -112,11 +182,24 @@
 9. **AWS (optional):** One tiny free-tier piece created with Terraform, such as an S3 bucket for runbooks or Postgres backups, with a least-privilege IAM user. Tear it down after.
    - *Done when:* `terraform apply` creates it, the app uses it, and `terraform destroy` removes it with no leftover cost.
 
-## Planned repo layout
+## Repo layout
+Built so far:
+```
+incident-copilot/
+├── apps/{frontend,checkout,cart,payment}/   # services + Dockerfiles
+├── collector/config.yaml                    # OTel Collector pipelines
+├── db/migrate.py, db/migrations/            # migration runner, 001_spans.sql, 002_logs.sql
+├── ingest/                                  # OTLP → Postgres service + unit tests
+├── .github/workflows/tests.yml              # pytest on every PR
+├── docker-compose.yml
+└── README.md
+```
+
+Planned:
 ```
 incident-copilot/
 ├── apps/                 # mini microservices (OTel-instrumented, /health + /crash)
-├── ingest/               # collector config / exporters → Postgres
+├── ingest/               # OTLP → Postgres ingest service
 ├── db/                   # migrations, schema (incl. deployments, health_checks), seed + SQL notebooks
 ├── agent/                # harness loop, tool registry, prompts
 │   └── tools/            # sql_tool.py, rag_tool.py, classify_tool.py
@@ -133,7 +216,7 @@ incident-copilot/
 ├── .buildkite/
 │   └── pipeline.yml      # test → eval → build → push → deploy
 ├── .github/workflows/
-│   └── ci.yml            # lint + unit tests on PRs
+│   └── tests.yml         # lint + unit tests on PRs
 ├── docker-compose.yml
 └── README.md
 ```
@@ -142,6 +225,9 @@ incident-copilot/
 - Replaced the OpenTelemetry demo app with a self-built mini app because of the 8GB RAM limit (bonus: hands-on OTel instrumentation).
 - Hand-written agent harness (no LangChain/LlamaIndex) to keep the tool loop transparent.
 - Postgres + pgvector as the single datastore instead of a separate vector DB.
+- Collector fan-out: Jaeger for humans, a custom ingest service into Postgres for the agent.
+- Frontend in TypeScript, backend services in Python, to show OTel working across two languages.
+- Migrations run as a one-shot Compose job, so ingest never starts against a missing table.
 - Delivery pipeline choices:
   - **Buildkite for builds and deploys, plus a small GitHub Actions workflow:** Actions runs lint and unit tests on PRs (hosted, works when the self-hosted agent is offline). Buildkite: self-hosted agent keeps secrets local and lets evals use a local Ollama model at zero cost.
   - **GHCR instead of Docker Hub:** free, same GitHub login, no pull limits for own images.
@@ -153,6 +239,8 @@ incident-copilot/
   - **Terraform and AWS come last:** they add scope (and AWS adds cost), so they wait until the demo works. AWS stays a tiny, torn-down free-tier piece.
 
 ## Highlights to write up (filled in as built)
+- Zero-code OTel across Python and Node: one trace across 4 services, logs linked to spans
+- OTLP protobuf ingest into Postgres: schema and index choices for spans and logs
 - Harness design: tool schemas, failure handling, step limits, self-tracing
 - SQL safety: read-only role, timeouts, row limits
 - Retrieval quality: hybrid vs. vector-only numbers
