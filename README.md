@@ -81,7 +81,7 @@ docker compose down
 - [x] Unit tests for ingest, run by GitHub Actions on every PR
 - [x] Lint (ruff) in GitHub Actions
 - [x] Load generator and injectable latency/errors (chaos) for incident scenarios
-- [ ] 10 hard SQL questions answered by hand, with `EXPLAIN ANALYZE` notes
+- [x] [10 hard SQL questions](db/questions/README.md) answered by hand, with `EXPLAIN ANALYZE` notes
 - [ ] Buildkite agent with a test step; images pushed to GHCR
 
 Phases 2 to 7 are in the [Roadmap](#roadmap).
@@ -200,7 +200,8 @@ incident-copilot/
 ├── apps/{frontend,checkout,cart,payment}/   # services + Dockerfiles
 ├── apps/loadgen/                            # fake shoppers (steady traffic)
 ├── collector/config.yaml                    # OTel Collector pipelines
-├── db/migrate.py, db/migrations/            # migration runner, 001_spans.sql, 002_logs.sql
+├── db/migrate.py, db/migrations/            # migration runner, 001 spans, 002 logs, 003 error index
+├── db/questions/                            # 10 SQL questions with answers and index notes
 ├── ingest/                                  # OTLP → Postgres service + unit tests
 ├── .github/workflows/tests.yml              # pytest + ruff on every PR
 ├── docker-compose.yml
