@@ -3,7 +3,7 @@
 > AI on-call assistant for observability data. Ask "Why did checkout latency spike at 2pm?" and an agent queries trace/log and deployment data in Postgres, checks service metrics in Prometheus, retrieves runbooks and postmortems via RAG, uses a fine-tuned transformer to classify log lines, then answers with cited evidence.
 > It ships through a self-built CI/CD pipeline (Buildkite → GHCR → Kubernetes), whose deploy and pod-health events become data the agent can reason over.
 
-> **Status:** Phase 1 of 7 in progress. The mini microservice app runs in Docker Compose with OpenTelemetry traces and logs flowing into Postgres, and every PR runs unit tests in GitHub Actions. The agent, RAG, ML and deployment parts below are still the plan. See [What works today](#what-works-today) and [Progress](#progress).
+> **Status:** Phase 1 of 7 in progress. The mini microservice app runs in Docker Compose with OpenTelemetry traces and logs flowing into Postgres, a load generator keeps traffic steady, failures can be injected on demand, and every PR runs unit tests and lint in GitHub Actions. The agent, RAG, ML and deployment parts below are still the plan. See [What works today](#what-works-today) and [Progress](#progress).
 
 ## What works today
 
@@ -19,6 +19,7 @@
                                └─ logs   ──► ingest ──► Postgres telemetry.logs
 
  migrate (one-shot job) ──► applies db/migrations/*.sql before ingest starts
+ loadgen (fake shoppers) ──► frontend
 ```
 
 | Service | Tech | What it does |
@@ -26,17 +27,19 @@
 | `frontend` | Node, Fastify, TypeScript | Product catalog and prices; calls cart and checkout |
 | `checkout` | Python, FastAPI, httpx | Gets the cart total, charges payment, clears the cart |
 | `cart` | Python, FastAPI | In-memory carts (lost on restart, on purpose: a future incident scenario) |
-| `payment` | Python, FastAPI | Charges cards; declines about 5% at random and logs it |
+| `payment` | Python, FastAPI | Charges cards; declines about 5% at random and logs it; `/chaos` injects latency or errors |
 | `otel-collector` | OpenTelemetry Collector | Receives OTLP; sends traces to Jaeger and ingest, logs to ingest |
 | `jaeger` | Jaeger | Trace viewer for humans |
 | `ingest` | Python, FastAPI, psycopg 3 | Converts OTLP protobuf to rows and bulk-inserts them into Postgres |
 | `migrate` | Python, psycopg 3 | Applies pending SQL migrations in order, tracked in `schema_migrations` |
 | `postgres` | Postgres 16 + pgvector | The single datastore |
+| `loadgen` | Python, httpx | Fake shoppers: browse, add 1 to 3 items, check out about 60% of the time |
 
 - **Zero-code instrumentation:** Python services run under `opentelemetry-instrument`; the Node frontend uses `@opentelemetry/auto-instrumentations-node`, and Fastify's built-in pino logger sends logs with trace and span ids. One request produces one trace across all four services.
 - **Logs join traces:** `telemetry.logs` rows carry `trace_id` and `span_id`, so a payment decline log can be joined to its `POST /charge` span.
 - **Every service** has `GET /health` (returns its version); most also have `POST /crash` for failure drills.
-- **CI:** a GitHub Actions workflow runs the ingest unit tests (pytest) on every pull request and on pushes to `main`.
+- **Injectable incidents:** `POST /chaos` on payment sets an error rate or extra latency. The change is printed, not logged, so it never reaches Postgres and the copilot will have to work out the cause from symptoms.
+- **CI:** a GitHub Actions workflow runs the ingest unit tests (pytest) and lint (ruff) on every pull request and on pushes to `main`.
 
 ### Run it locally
 
@@ -54,6 +57,14 @@ curl localhost:8000/api/products
 docker compose exec postgres psql -U copilot -d copilot \
   -c "select service_name, name, duration_ms from telemetry.spans order by start_time desc limit 10;"
 
+# fake shoppers run automatically (loadgen); change the pace with
+LOADGEN_RATE=3 docker compose up -d loadgen
+
+# inject an incident: failing or slow payments, then clear it
+curl -X POST localhost:8001/chaos -H 'content-type: application/json' -d '{"error_rate": 0.5}'
+curl -X POST localhost:8001/chaos -H 'content-type: application/json' -d '{"latency_ms": 4000}'
+curl -X DELETE localhost:8001/chaos
+
 docker compose down
 ```
 
@@ -68,9 +79,9 @@ docker compose down
 - [x] Migrations as a one-shot Compose job
 - [x] `telemetry.logs` table with logs from the Python services and the Node frontend
 - [x] Unit tests for ingest, run by GitHub Actions on every PR
-- [ ] Lint (ruff) in GitHub Actions
-- [ ] Load generator and injectable latency/errors (chaos) for incident scenarios
-- [ ] 10 hard SQL questions answered by hand, with `EXPLAIN ANALYZE` notes
+- [x] Lint (ruff) in GitHub Actions
+- [x] Load generator and injectable latency/errors (chaos) for incident scenarios
+- [x] [10 hard SQL questions](db/questions/README.md) answered by hand, with `EXPLAIN ANALYZE` notes
 - [ ] Buildkite agent with a test step; images pushed to GHCR
 
 Phases 2 to 7 are in the [Roadmap](#roadmap).
@@ -117,7 +128,7 @@ Phases 2 to 7 are in the [Roadmap](#roadmap).
 ### Components
 | Component | Responsibility | Key details |
 |---|---|---|
-| Mini app | Generates realistic telemetry | 4 services: TypeScript frontend (Fastify) plus Python FastAPI checkout, cart and payment; zero-code OTel; injectable latency and errors and a load generator (planned); `GET /health` (returns version) and `POST /crash` |
+| Mini app | Generates realistic telemetry | 4 services: TypeScript frontend (Fastify) plus Python FastAPI checkout, cart and payment; zero-code OTel; a load generator and injectable latency and errors in payment; `GET /health` (returns version) and `POST /crash` |
 | Ingestion | Telemetry → Postgres | OTel Collector fans out to Jaeger and a custom Python ingest service, which writes the spans and logs tables |
 | Postgres + pgvector | Single datastore | Spans, logs, deployments, health checks, doc chunks, embeddings; time-based partitioning; read-only DB role for the agent |
 | Agent harness | Plan → call tools → observe → answer | Custom loop, JSON tool schemas, retries, max-step cap, traces its own steps with OTel |
@@ -132,7 +143,7 @@ Phases 2 to 7 are in the [Roadmap](#roadmap).
 | Kubernetes (kind) | Runs the services | Single-node local cluster; Deployments with liveness/readiness probes; rolling updates |
 | Deploy monitor | Deploy + health events → Postgres | Python, official `kubernetes` client; watches pod status and restart counts, polls `/health`, records each deploy |
 | Prometheus + Grafana | Metrics + dashboards | Slim setup in kind: plain Prometheus (no full kube-prometheus-stack), scrapes each service's `/metrics` (`prometheus-client`), 15s interval, 24h retention, memory limits; Grafana with one provisioned dashboard |
-| GitHub Actions | Fast PR checks | `.github/workflows/tests.yml`: unit tests (pytest) on every PR, lint (ruff) next; hosted runners |
+| GitHub Actions | Fast PR checks | `.github/workflows/tests.yml`: unit tests (pytest) and lint (ruff) on every PR; hosted runners |
 | Terraform (later) | Infrastructure as code | Manages the kind cluster setup and the Fly/Render demo, so infra changes are reviewable and can be rolled back |
 
 ## Tech stack
@@ -187,10 +198,12 @@ Built so far:
 ```
 incident-copilot/
 ├── apps/{frontend,checkout,cart,payment}/   # services + Dockerfiles
+├── apps/loadgen/                            # fake shoppers (steady traffic)
 ├── collector/config.yaml                    # OTel Collector pipelines
-├── db/migrate.py, db/migrations/            # migration runner, 001_spans.sql, 002_logs.sql
+├── db/migrate.py, db/migrations/            # migration runner, 001 spans, 002 logs, 003 error index
+├── db/questions/                            # 10 SQL questions with answers and index notes
 ├── ingest/                                  # OTLP → Postgres service + unit tests
-├── .github/workflows/tests.yml              # pytest on every PR
+├── .github/workflows/tests.yml              # pytest + ruff on every PR
 ├── docker-compose.yml
 └── README.md
 ```
