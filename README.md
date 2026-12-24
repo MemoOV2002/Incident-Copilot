@@ -3,7 +3,7 @@
 > AI on-call assistant for observability data. Ask "Why did checkout latency spike at 2pm?" and an agent queries trace/log and deployment data in Postgres, checks service metrics in Prometheus, retrieves runbooks and postmortems via RAG, uses a fine-tuned transformer to classify log lines, then answers with cited evidence.
 > It ships through a self-built CI/CD pipeline (Buildkite → GHCR → Kubernetes), whose deploy and pod-health events become data the agent can reason over.
 
-> **Status:** Phase 1 of 7 in progress. The mini microservice app runs in Docker Compose with OpenTelemetry traces and logs flowing into Postgres, a load generator keeps traffic steady, failures can be injected on demand, and every PR runs unit tests and lint in GitHub Actions. The agent, RAG, ML and deployment parts below are still the plan. See [What works today](#what-works-today) and [Progress](#progress).
+> **Status:** Phase 1 of 7 is done; Phase 2 (the agent) is next. The mini microservice app runs in Docker Compose with OpenTelemetry traces and logs flowing into Postgres, a load generator keeps traffic steady, failures can be injected on demand, every PR runs unit tests and lint in GitHub Actions, and Buildkite publishes images to GHCR from `main`. The agent, RAG, ML and Kubernetes parts below are still the plan. See [What works today](#what-works-today) and [Progress](#progress).
 
 ## What works today
 
@@ -40,6 +40,7 @@
 - **Every service** has `GET /health` (returns its version); most also have `POST /crash` for failure drills.
 - **Injectable incidents:** `POST /chaos` on payment sets an error rate or extra latency. The change is printed, not logged, so it never reaches Postgres and the copilot will have to work out the cause from symptoms.
 - **CI:** a GitHub Actions workflow runs the ingest unit tests (pytest) and lint (ruff) on every pull request and on pushes to `main`.
+- **Image builds:** Buildkite, with a self-hosted agent, runs the ingest tests and builds all seven images on every push. On `main` it also pushes them to GHCR, tagged with the commit SHA. Pull requests from forks are never built on the self-hosted agent.
 
 ### Run it locally
 
@@ -82,7 +83,7 @@ docker compose down
 - [x] Lint (ruff) in GitHub Actions
 - [x] Load generator and injectable latency/errors (chaos) for incident scenarios
 - [x] [10 hard SQL questions](db/questions/README.md) answered by hand, with `EXPLAIN ANALYZE` notes
-- [ ] Buildkite agent with a test step; images pushed to GHCR
+- [x] Buildkite pipeline on a self-hosted agent: tests, image builds, and pushes to GHCR from `main`
 
 Phases 2 to 7 are in the [Roadmap](#roadmap).
 
@@ -203,6 +204,8 @@ incident-copilot/
 ├── db/migrate.py, db/migrations/            # migration runner, 001 spans, 002 logs, 003 error index
 ├── db/questions/                            # 10 SQL questions with answers and index notes
 ├── ingest/                                  # OTLP → Postgres service + unit tests
+├── .buildkite/pipeline.yml                  # test → build → push (push only on main)
+├── .buildkite/{build,push}-images.sh        # build and publish all 7 images
 ├── .github/workflows/tests.yml              # pytest + ruff on every PR
 ├── docker-compose.yml
 └── README.md
