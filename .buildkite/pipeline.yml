@@ -14,3 +14,9 @@ steps:
       --workdir /src
       python:3.12-slim
       sh -c "pip install -q -r requirements-dev.txt && pytest -v -p no:cacheprovider"
+
+  - label: "build images"
+    key: build-images
+    depends_on: ingest-tests
+    timeout_in_minutes: 20
+    command: bash .buildkite/build-images.sh
