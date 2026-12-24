@@ -20,3 +20,10 @@ steps:
     depends_on: ingest-tests
     timeout_in_minutes: 20
     command: bash .buildkite/build-images.sh
+    
+  - label: "push images to GHCR"
+    key: push-images
+    depends_on: build-images
+    if: build.branch == "main" && build.pull_request.id == null
+    timeout_in_minutes: 20
+    command: bash .buildkite/push-images.sh
