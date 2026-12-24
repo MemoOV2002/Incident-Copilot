@@ -1,0 +1,16 @@
+# Run every step on my own agent, not on Buildkite's machines.
+agents:
+  queue: mac
+
+steps:
+  - label: "ingest unit tests"
+    key: ingest-tests
+    timeout_in_minutes: 10
+    command: >-
+      docker run --rm
+      --memory 512m
+      --env PYTHONDONTWRITEBYTECODE=1
+      --volume "$$PWD/ingest:/src:ro"
+      --workdir /src
+      python:3.12-slim
+      sh -c "pip install -q -r requirements-dev.txt && pytest -v -p no:cacheprovider"
