@@ -1,1 +1,2 @@
 psycopg[binary]==3.3.10
+anthropic==2.25.0
