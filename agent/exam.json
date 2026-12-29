@@ -1,0 +1,53 @@
+[
+    {
+      "id": 1,
+      "question": "On 2026-12-21 between 23:00 and 23:10 UTC, which service had the highest percentage of failed requests (HTTP 500 or higher), and what was that percentage?",
+      "expect": [["checkout"], ["18"]]
+    },
+    {
+      "id": 2,
+      "question": "On 2026-12-21 between 23:00 and 23:15 UTC, at what time did checkout first fail a request (HTTP 500 or higher), and at what time did it last fail one?",
+      "expect": [["23:03"], ["23:08"]]
+    },
+    {
+      "id": 3,
+      "question": "On 2026-12-21 between 23:00 and 23:15 UTC, some requests failed in several services at once (HTTP 500 or higher). In which service did the failure start most often, and how many failures started there?",
+      "expect": [["payment"], ["104"]]
+    },
+    {
+      "id": 4,
+      "question": "On 2026-12-21 between 23:06 and 23:09 UTC, which service was slow by itself, not just waiting for calls to other services? Give its average self time in milliseconds.",
+      "expect": [["payment"], ["1061", "1.06"]]
+    },
+    {
+      "id": 5,
+      "question": "On 2026-12-21 between 23:06 and 23:09 UTC, how many orders did payment charge successfully (HTTP 200) even though the checkout request in the same trace failed (HTTP 500 or higher)?",
+      "expect": [["30"]]
+    },
+    {
+      "id": 6,
+      "question": "Compare p95 request duration per service and endpoint on 2026-12-21, from 22:52 to 23:03 UTC and from 23:06 to 23:09 UTC. Which endpoint slowed down the most, and what was its p95 in the second period?",
+      "expect": [["/charge"], ["4019", "4.02"]]
+    },
+    {
+      "id": 7,
+      "question": "Find the slowest checkout request on 2026-12-21 between 23:06 and 23:09 UTC. In that same trace, how long did the checkout request take and how long did the payment request take?",
+      "expect": [["3298", "3299", "3.3"], ["4019", "4020", "4.02"]]
+    },
+    {
+      "id": 8,
+      "question": "On 2026-12-21 between 23:03 and 23:09 UTC, what was the most common warning or error message in the logs, which service wrote it, and how many times?",
+      "expect": [["checkout failed"], ["frontend"], ["148"]]
+    },
+    {
+      "id": 9,
+      "question": "Group checkout's failed requests (HTTP 500 or higher) on 2026-12-21 between 23:00 and 23:15 UTC into incidents. A gap of more than 30 seconds without a failure starts a new incident. How many failures were in each incident?",
+      "expect": [["115"], ["33"]]
+    },
+    {
+      "id": 10,
+      "question": "On 2026-12-21 between 23:00 and 24:00 UTC, how many shoppers' checkouts failed (HTTP 500 or higher), and how long on average until the same shopper's next successful checkout?",
+      "expect": [["148"], ["7:18", "07:18", "7.3", "7 minutes", "438"]]
+    }
+  ]
+  

@@ -11,6 +11,11 @@ URL = os.getenv(
     "postgresql://agent_reader:agent_reader@localhost:5432/copilot",
 )
 MAX_ROWS = 50
+MAX_CHARS = 4000
+EMPTY_HINT = (
+    "Nothing matched. Do not answer yet. Check every date and filter for typos, "
+    "remove filters you do not need, and run a corrected query."
+)
 
 
 def run_sql(query: str) -> str:
@@ -28,6 +33,11 @@ def run_sql(query: str) -> str:
         "rows": rows[:MAX_ROWS],
         "truncated": len(rows) > MAX_ROWS,
     }
+    if all(value in (None, 0) for row in rows for value in row):
+        result["hint"] = EMPTY_HINT
+    while len(json.dumps(result, default=str)) > MAX_CHARS and len(result["rows"]) > 1:
+        result["rows"] = result["rows"][: len(result["rows"]) // 2]
+        result["truncated"] = True
     return json.dumps(result, default=str)
 
 
