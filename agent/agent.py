@@ -148,4 +148,3 @@ def ask(question: str) -> str:
 
 if __name__ == "__main__":
     print(ask(sys.argv[1]))
-
