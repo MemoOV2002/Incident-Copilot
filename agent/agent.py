@@ -18,6 +18,7 @@ NUDGE = (
 )
 LOG_FILE = os.getenv("AGENT_LOG_FILE", "agent.log")
 MODEL = os.getenv("AGENT_MODEL", "qwen3:4b-instruct")
+MAX_TOKENS = int(os.getenv("AGENT_MAX_TOKENS", "1024"))
 client = anthropic.Anthropic(
     base_url=os.getenv("AGENT_BASE_URL", "http://localhost:11434"),
     api_key=os.getenv("AGENT_API_KEY", "ollama"),
@@ -36,6 +37,7 @@ telemetry.spans: one row per operation.
 - kind = 'CLIENT': the service called another one. Its parent_span_id is the caller's
   SERVER span, and the called service's SERVER span has it as parent_span_id.
 - http_status_code is the HTTP status, an integer. A failed request has >= 500.
+  A successful one has 200. A checkout or charge with 402 is a declined card, not a success.
 - SERVER span names: 'POST /checkout' (checkout), 'POST /charge' (payment),
   'GET /cart/{user_id}' and 'POST /cart/{user_id}/items' (cart).
   Frontend names are only 'GET' or 'POST'; its path is attributes->>'url.path',
@@ -92,7 +94,7 @@ def ask(question: str) -> str:
         started = time.perf_counter()
         response = client.messages.create(
             model=MODEL,
-            max_tokens=1024,
+            max_tokens=MAX_TOKENS,
             system=SYSTEM,
             tools=TOOLS,
             messages=messages,
@@ -146,3 +148,4 @@ def ask(question: str) -> str:
 
 if __name__ == "__main__":
     print(ask(sys.argv[1]))
+

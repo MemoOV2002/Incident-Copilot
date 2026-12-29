@@ -46,8 +46,8 @@
     },
     {
       "id": 10,
-      "question": "On 2026-12-21 between 23:00 and 24:00 UTC, how many shoppers' checkouts failed (HTTP 500 or higher), and how long on average until the same shopper's next successful checkout?",
-      "expect": [["148"], ["7:18", "07:18", "7.3", "7 minutes", "438"]]
+      "question": "On 2026-12-21 between 23:00 and 24:00 UTC, how many checkout requests failed (HTTP 500 or higher)? For each failed request, measure the time until the same shopper's next successful checkout. What is the average over all failed requests?",
+      "expect": [["148"], ["7:18", "07:18", "7.3", "7 minutes 18", "7 min 18", "7m 18", "438"]]
     }
   ]
   
