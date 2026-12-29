@@ -3,7 +3,7 @@
 > AI on-call assistant for observability data. Ask "Why did checkout latency spike at 2pm?" and an agent queries trace/log and deployment data in Postgres, checks service metrics in Prometheus, retrieves runbooks and postmortems via RAG, uses a fine-tuned transformer to classify log lines, then answers with cited evidence.
 > It ships through a self-built CI/CD pipeline (Buildkite → GHCR → Kubernetes), whose deploy and pod-health events become data the agent can reason over.
 
-> **Status:** Phase 1 of 7 is done; Phase 2 (the agent) is next. The mini microservice app runs in Docker Compose with OpenTelemetry traces and logs flowing into Postgres, a load generator keeps traffic steady, failures can be injected on demand, every PR runs unit tests and lint in GitHub Actions, and Buildkite publishes images to GHCR from `main`. The agent, RAG, ML and Kubernetes parts below are still the plan. See [What works today](#what-works-today) and [Progress](#progress).
+> **Status:** Phases 1 and 2 of 7 are done; Phase 3 (Kubernetes, deploy monitor and metrics) is next. A command-line agent answers incident questions by writing its own SQL, and scored [9 out of 10](#the-agent) on questions I first solved by hand. The mini microservice app runs in Docker Compose with OpenTelemetry traces and logs flowing into Postgres, a load generator keeps traffic steady, failures can be injected on demand, every PR runs unit tests and lint in GitHub Actions, and Buildkite publishes images to GHCR from `main`. The Kubernetes, metrics, RAG and ML parts below are still the plan. See [What works today](#what-works-today) and [Progress](#progress).
 
 ## What works today
 
@@ -69,6 +69,44 @@ curl -X DELETE localhost:8001/chaos
 docker compose down
 ```
 
+## The agent
+
+`agent/agent.py` answers a question by writing SQL, reading the result and trying again until it can answer. The loop is written by hand, with no agent framework.
+
+```bash
+# start the app first (see above), so Postgres has data
+pip install -r agent/requirements.txt
+
+# free local model through Ollama (the default)
+ollama pull qwen3:4b-instruct
+python agent/agent.py "How many requests has payment handled?"
+
+# or Claude, with an API key set in AGENT_API_KEY
+export AGENT_BASE_URL=https://api.anthropic.com
+export AGENT_MODEL=claude-haiku-5-5
+export AGENT_MAX_TOKENS=8000
+python agent/agent.py "How many requests has payment handled?"
+```
+
+- **Safe SQL:** it connects as `agent_reader`, a role that can only read the spans and logs tables. Queries stop after 5 seconds and return at most 50 rows.
+- **Recovery:** SQL errors go back to the model as text so it can fix them. It gets a hint when a query finds nothing, can't repeat the same query, and is pushed to try again if it answers right after a failed one.
+- **Limits and logs:** it stops after 8 steps. Every model call, query and answer is written to `agent.log` as JSON lines.
+
+### Exam results
+
+`agent/exam.py` asks 10 questions about two injected incidents and checks the answers against [SQL I wrote by hand](db/questions/README.md).
+
+| Model | Setup | Score |
+|---|---|---|
+| qwen3 4B, local | Short prompt | 0/10 |
+| qwen3 4B, local | Prompt that explains the data | 4/10 |
+| qwen3 4B, local | Plus the recovery steps above | 4/10 |
+| Claude Haiku 5.5 | Same agent | 9/10 |
+
+- **The prompt helped, then the model was the limit.** Explaining the tables took the local model from 0 to 4. After that it kept mistyping dates and joining spans incorrectly, and recovery steps didn't raise the score.
+- **The exam had a bug too.** Haiku first scored 10/10, but one pass was a wrong answer that a loose check accepted: it had counted declined cards as successful checkouts. I tightened the check and told the agent what a declined card looks like, and the full rerun scored 9/10. The question it missed could be read two ways. I reworded it, and it now passes when run on its own.
+- **What the score doesn't show:** it checks the facts in an answer, not the explanation. The same questions were also used to improve the prompt, so Phase 6 will add new ones. The incident data is not in this repo, so the exam only runs against my local database for now.
+
 ## Progress
 
 **Phase 1 (data and database)**
@@ -85,7 +123,15 @@ docker compose down
 - [x] [10 hard SQL questions](db/questions/README.md) answered by hand, with `EXPLAIN ANALYZE` notes
 - [x] Buildkite pipeline on a self-hosted agent: tests, image builds, and pushes to GHCR from `main`
 
-Phases 2 to 7 are in the [Roadmap](#roadmap).
+**Phase 2 (agent)**
+
+- [x] Read-only database role for the agent
+- [x] Text-to-SQL tool with a timeout and row limit
+- [x] Hand-written agent loop with a step cap
+- [x] Structured logging of every step
+- [x] 10-question exam: 9/10 with Claude Haiku 5.5 (goal: 7)
+
+Phases 3 to 7 are in the [Roadmap](#roadmap).
 
 ## Goals
 1. **Agentic work:** build the agent harness (tool loop) from scratch, not with LangChain/LlamaIndex.
@@ -153,7 +199,7 @@ Phases 2 to 7 are in the [Roadmap](#roadmap).
 - **Observability:** OpenTelemetry (zero-code, Python and Node) + Collector (traces, logs); Jaeger for viewing traces; Prometheus + Grafana (metrics, dashboards)
 - **ML:** PyTorch (MPS backend), Hugging Face `transformers` / `datasets`
 - **Embeddings:** small local sentence-transformer (e.g. `all-MiniLM-L6-v2`)
-- **Agent LLM:** cheap API model, or a 1–3B local model through Ollama for zero cost
+- **Agent LLM:** Claude Haiku 5.5, or a free local qwen3 4B through Ollama; switched with environment variables
 - **Containers:** Docker; Docker Compose for quick local dev
 - **CI/CD:** GitHub Actions for PR checks; Buildkite (self-hosted agent) for builds and deploys
 - **Registry:** GitHub Container Registry (GHCR)
@@ -167,7 +213,7 @@ Phases 2 to 7 are in the [Roadmap](#roadmap).
 - **Kubernetes on 8GB:** one kind node only. Run Postgres and Ollama outside the cluster.
 - **Metrics on 8GB:** slim Prometheus + Grafana only (short retention, memory limits, no Alertmanager or full monitoring bundle). Stop them when not needed.
 - **CI availability:** Buildkite builds run only while the self-hosted agent is online.
-- **Models:** small only. Fine-tuning a MiniLM/DistilBERT-size encoder on MPS is fine; nothing larger than about 3B locally.
+- **Models:** small only. Fine-tuning a MiniLM/DistilBERT-size encoder on MPS is fine; nothing larger than about 4B locally.
 - **Budget:** keep spend near zero (free tiers, local models where possible).
 - **No frameworks for the core loop:** the harness is hand-written, so every step is visible and explainable.
 
@@ -201,8 +247,12 @@ incident-copilot/
 ├── apps/{frontend,checkout,cart,payment}/   # services + Dockerfiles
 ├── apps/loadgen/                            # fake shoppers (steady traffic)
 ├── collector/config.yaml                    # OTel Collector pipelines
-├── db/migrate.py, db/migrations/            # migration runner, 001 spans, 002 logs, 003 error index
+├── db/migrate.py, db/migrations/            # migration runner, 001 spans, 002 logs, 003 error index,
+│                                            #   004 read-only agent role
 ├── db/questions/                            # 10 SQL questions with answers and index notes
+├── agent/agent.py, agent/sql_tool.py        # agent loop and read-only SQL tool
+├── agent/exam.py, agent/exam.json           # 10-question exam
+├── agent/Modelfile                          # settings for the local model
 ├── ingest/                                  # OTLP → Postgres service + unit tests
 ├── .buildkite/pipeline.yml                  # test → build → push (push only on main)
 ├── .buildkite/{build,push}-images.sh        # build and publish all 7 images
